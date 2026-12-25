@@ -1,6 +1,6 @@
 {
   "name": "@ultralab/misp-mcp-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MISP (Malware Information Sharing Platform) MCP server with built-in prompt injection defense via prompt-defense-audit",
   "main": "dist/index.js",
   "type": "module",

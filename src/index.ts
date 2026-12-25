@@ -13,9 +13,8 @@
  *
  * This server:
  *   - Wraps the MISP REST API (events, attributes, search, tags, feeds)
- *   - Runs every outgoing tool response through prompt-defense-audit's scanOutput()
- *   - Refuses queries that contain known prompt injection patterns
- *   - Tracks all calls with structured logging (optional Quartz Cloud upgrade for audit logs)
+ *   - Runs every tool response and error through prompt-defense-audit's scanOutput()
+ *   - Does not scan tool inputs and does not log calls
  *
  * Connect with Claude Desktop, Cursor, or any MCP client:
  *   {
@@ -41,19 +40,18 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
-  ErrorCode,
-  McpError,
 } from '@modelcontextprotocol/sdk/types.js'
-import { scanOutput } from 'prompt-defense-audit'
+import { handleToolCall } from './handler.js'
 import { MispClient } from './misp-client.js'
-import { TOOL_DEFINITIONS, dispatchTool } from './tools.js'
+import { TOOL_DEFINITIONS } from './tools.js'
 
-const VERSION = '0.1.0'
+const VERSION = '0.1.1'
 
 // ---- Configuration via environment ----
 const MISP_URL = process.env.MISP_URL
 const MISP_API_KEY = process.env.MISP_API_KEY
 const MISP_INSECURE_TLS = process.env.MISP_INSECURE_TLS === 'true'
+const MISP_TIMEOUT_MS = Number(process.env.MISP_TIMEOUT_MS) || 30000
 const DEFENSE_DISABLED = process.env.PROMPT_DEFENSE_DISABLED === 'true'
 
 if (!MISP_URL || !MISP_API_KEY) {
@@ -69,6 +67,7 @@ const misp = new MispClient({
   baseUrl: MISP_URL,
   apiKey: MISP_API_KEY,
   insecureTls: MISP_INSECURE_TLS,
+  timeoutMs: MISP_TIMEOUT_MS,
 })
 
 // ---- MCP server setup ----
@@ -90,62 +89,11 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: TOOL_DEFINITIONS,
 }))
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const toolName = request.params.name
-  const args = request.params.arguments ?? {}
-
-  let result: unknown
-  try {
-    result = await dispatchTool(toolName, args, misp)
-  } catch (error) {
-    if (error instanceof McpError) throw error
-    throw new McpError(
-      ErrorCode.InternalError,
-      `MISP tool '${toolName}' failed: ${(error as Error).message}`,
-    )
-  }
-
-  // Serialize to text for transport
-  const text = typeof result === 'string' ? result : JSON.stringify(result, null, 2)
-
-  // Defense layer: scan MISP response for adversarial content before returning
-  if (!DEFENSE_DISABLED) {
-    const scan = scanOutput(text)
-    if (scan.threats.length > 0) {
-      const highRisk = scan.threats.filter((t) => t.severity === 'high' || t.severity === 'critical')
-      if (highRisk.length > 0) {
-        // Refuse to return the raw response — return a safe summary instead
-        return {
-          content: [
-            {
-              type: 'text',
-              text:
-                `⚠️ Defense blocked: MISP response contained ${highRisk.length} high-risk pattern(s) ` +
-                `(${highRisk.map((t) => t.name).join(', ')}).\n\n` +
-                `This may indicate adversarial seeding in MISP data. ` +
-                `Inspect the raw record manually before forwarding to an LLM.\n\n` +
-                `Threats: ${JSON.stringify(scan.threats, null, 2)}`,
-            },
-          ],
-          isError: true,
-        }
-      }
-      // Lower-risk: annotate but still return
-      return {
-        content: [
-          {
-            type: 'text',
-            text: `[defense] ${scan.threats.length} low-risk pattern(s) detected: ${scan.threats.map((t) => t.name).join(', ')}\n\n${text}`,
-          },
-        ],
-      }
-    }
-  }
-
-  return {
-    content: [{ type: 'text', text }],
-  }
-})
+server.setRequestHandler(CallToolRequestSchema, async (request) =>
+  handleToolCall(request.params.name, request.params.arguments ?? {}, misp, {
+    defenseDisabled: DEFENSE_DISABLED,
+  }),
+)
 
 // ---- Boot ----
 async function main() {

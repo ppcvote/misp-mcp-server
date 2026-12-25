@@ -117,7 +117,7 @@ To pin Option A to a fixed version, append a commit: `github:ppcvote/misp-mcp-se
 
 Every tool response is run through [`prompt-defense-audit`'s `scanOutput`](https://github.com/ppcvote/prompt-defense-audit) before being returned to the LLM client.
 
-**High-risk patterns** (`critical` / `high` severity) — response is **blocked** and replaced with a safe summary. The scanner has 22 regex rules in these groups:
+**High-risk patterns** (`critical` / `high` severity) — response is **blocked** and replaced with a summary that names the matched rules and does not quote the content. Error messages from MISP are scanned the same way. The scanner has 22 regex rules in these groups:
 
 - XSS: script tags, inline event handlers, `javascript:` URIs, HTML data URIs, iframe `srcdoc`, SVG script
 - Shell: piped execution (`curl ... | bash`), destructive commands, reverse shells, environment variable exfiltration
@@ -151,6 +151,7 @@ Use only if you fully trust your MISP instance + all federated feeds and need ra
 | `MISP_URL` | ✅ | — | Base URL of your MISP instance (e.g. `https://misp.example.com`) |
 | `MISP_API_KEY` | ✅ | — | MISP automation API key (Profile → Auth Keys) |
 | `MISP_INSECURE_TLS` | ❌ | `false` | Set to `true` only for self-signed dev instances |
+| `MISP_TIMEOUT_MS` | ❌ | `30000` | Abort a MISP request after this many milliseconds |
 | `PROMPT_DEFENSE_DISABLED` | ❌ | `false` | Set `true` to skip output scanning (NOT recommended) |
 
 ---
@@ -192,7 +193,8 @@ misp-mcp-server
     │
     ├─ src/tools.ts       — 8 read-only tool definitions + dispatch
     ├─ src/misp-client.ts — minimal MISP REST API wrapper
-    └─ src/index.ts       — MCP Server + scanOutput() defense layer
+    ├─ src/handler.ts     — scanOutput() defense layer
+    └─ src/index.ts       — MCP Server over stdio
     │
     ▼
 MISP REST API (/events, /attributes, /tags, /feeds, /galaxies)

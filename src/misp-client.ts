@@ -12,6 +12,8 @@ interface MispClientOptions {
   baseUrl: string
   apiKey: string
   insecureTls?: boolean
+  /** Abort a request after this many milliseconds. Default 30000. */
+  timeoutMs?: number
 }
 
 export interface MispEvent {
@@ -51,11 +53,13 @@ export class MispClient {
   private baseUrl: string
   private apiKey: string
   private insecureTls: boolean
+  private timeoutMs: number
 
   constructor(options: MispClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/$/, '')
     this.apiKey = options.apiKey
     this.insecureTls = options.insecureTls ?? false
+    this.timeoutMs = options.timeoutMs ?? 30000
     if (this.insecureTls) {
       // For self-signed MISP instances only — log so operators know
       process.stderr.write('[misp-client] WARN: TLS verification disabled (MISP_INSECURE_TLS=true)\n')
@@ -67,6 +71,7 @@ export class MispClient {
     const url = `${this.baseUrl}${path}`
     const res = await fetch(url, {
       ...init,
+      signal: AbortSignal.timeout(this.timeoutMs),
       headers: {
         Authorization: this.apiKey,
         Accept: 'application/json',
@@ -80,7 +85,13 @@ export class MispClient {
       throw new Error(`MISP ${init.method ?? 'GET'} ${path} failed: ${res.status} ${res.statusText}${body ? ` — ${body.slice(0, 200)}` : ''}`)
     }
 
-    return (await res.json()) as T
+    // Parse errors quote the start of the body, so report them without it.
+    try {
+      return (await res.json()) as T
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+      throw new Error(`MISP ${init.method ?? 'GET'} ${path} returned a response that is not JSON`)
+    }
   }
 
   /** GET /servers/getVersion — health check + version */
@@ -96,7 +107,7 @@ export class MispClient {
 
   /** GET /events/view/{id} */
   async getEvent(id: string | number): Promise<{ Event: MispEvent & { Attribute?: MispAttribute[] } }> {
-    return this.request(`/events/view/${id}`)
+    return this.request(`/events/view/${encodeURIComponent(String(id))}`)
   }
 
   /** POST /events/restSearch — flexible event search */

@@ -119,6 +119,10 @@ export const TOOL_DEFINITIONS = [
   },
 ]
 
+// MISP event ids are a numeric id or a UUID. Anything else could change which
+// endpoint the request reaches, since the id becomes part of the URL path.
+const EVENT_ID_RE = /^(?:\d{1,20}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
+
 interface ToolArgs {
   [key: string]: unknown
 }
@@ -137,6 +141,9 @@ export async function dispatchTool(name: string, args: ToolArgs, misp: MispClien
     case 'misp_get_event': {
       const id = String(args.id ?? '').trim()
       if (!id) throw new McpError(ErrorCode.InvalidParams, 'misp_get_event: id is required')
+      if (!EVENT_ID_RE.test(id)) {
+        throw new McpError(ErrorCode.InvalidParams, 'misp_get_event: id must be a numeric id or a UUID')
+      }
       return await misp.getEvent(id)
     }
 
