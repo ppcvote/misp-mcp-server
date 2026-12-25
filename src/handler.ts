@@ -56,7 +56,7 @@ export async function handleToolCall(
     result = await dispatchTool(name, args, misp)
   } catch (error) {
     if (error instanceof McpError) throw error
-    // The message can quote the MISP response body, so it gets the same scan.
+    // The client keeps remote text out of its messages; scan them anyway.
     const message = (error as Error).message
     const safe = opts.defenseDisabled || scanOutput(message).threats.length === 0
     throw new McpError(

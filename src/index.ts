@@ -42,7 +42,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js'
 import { handleToolCall } from './handler.js'
-import { MispClient } from './misp-client.js'
+import { MispClient, parseTimeoutMs } from './misp-client.js'
 import { TOOL_DEFINITIONS } from './tools.js'
 
 const VERSION = '0.1.1'
@@ -51,7 +51,7 @@ const VERSION = '0.1.1'
 const MISP_URL = process.env.MISP_URL
 const MISP_API_KEY = process.env.MISP_API_KEY
 const MISP_INSECURE_TLS = process.env.MISP_INSECURE_TLS === 'true'
-const MISP_TIMEOUT_MS = Number(process.env.MISP_TIMEOUT_MS) || 30000
+const MISP_TIMEOUT_MS = parseTimeoutMs(process.env.MISP_TIMEOUT_MS)
 const DEFENSE_DISABLED = process.env.PROMPT_DEFENSE_DISABLED === 'true'
 
 if (!MISP_URL || !MISP_API_KEY) {

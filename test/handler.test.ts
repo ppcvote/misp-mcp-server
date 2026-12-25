@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handleToolCall } from '../src/handler.js'
-import { MispClient } from '../src/misp-client.js'
+import { MispClient, parseTimeoutMs } from '../src/misp-client.js'
 
 const ON = { defenseDisabled: false }
 const event = (comment: string) => ({ Event: { id: '1', Attribute: [{ comment }] } })
@@ -100,6 +100,18 @@ describe('errors', () => {
   it('keep ordinary messages', async () => {
     await expect(get(failing('MISP GET /x failed: 403 Forbidden'))).rejects.toThrow(/403 Forbidden/)
   })
+
+  it('a failed request reports the status without any remote text', async () => {
+    vi.stubGlobal('fetch', async () => new Response('marker body', { status: 403, statusText: 'marker reason' }))
+    const misp = new MispClient({ baseUrl: 'http://misp.invalid', apiKey: 'k' })
+    await expect(get(misp)).rejects.toThrow(/HTTP 403/)
+    await expect(get(misp)).rejects.not.toThrow(/marker/)
+  })
+
+  it.each([
+    ['5000', 5000], ['1500.9', 1500], [undefined, 30000], ['', 30000], ['abc', 30000],
+    ['0', 30000], ['-5', 30000], ['0.5', 30000], ['Infinity', 30000], ['2147483648', 30000],
+  ])('timeout setting %j becomes %d', (raw, ms) => expect(parseTimeoutMs(raw)).toBe(ms))
 
   it('a non-JSON body is not quoted', async () => {
     vi.stubGlobal('fetch', async () => new Response('marker text'))

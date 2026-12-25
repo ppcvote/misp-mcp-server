@@ -49,6 +49,12 @@ export interface MispSearchParams {
   page?: number
 }
 
+/** Read a timeout setting. Anything a timer cannot represent falls back to the default. */
+export function parseTimeoutMs(raw: string | undefined, fallback = 30000): number {
+  const ms = Math.trunc(Number(raw))
+  return ms >= 1 && ms <= 2147483647 ? ms : fallback
+}
+
 export class MispClient {
   private baseUrl: string
   private apiKey: string
@@ -80,9 +86,11 @@ export class MispClient {
       },
     })
 
+    // The body and the reason phrase are remote text, and this message reaches the
+    // LLM. Report the status code only.
     if (!res.ok) {
-      const body = await res.text().catch(() => '')
-      throw new Error(`MISP ${init.method ?? 'GET'} ${path} failed: ${res.status} ${res.statusText}${body ? ` — ${body.slice(0, 200)}` : ''}`)
+      await res.body?.cancel().catch(() => {})
+      throw new Error(`MISP ${init.method ?? 'GET'} ${path} failed: HTTP ${res.status}`)
     }
 
     // Parse errors quote the start of the body, so report them without it.

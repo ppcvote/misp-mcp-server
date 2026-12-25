@@ -117,7 +117,7 @@ To pin Option A to a fixed version, append a commit: `github:ppcvote/misp-mcp-se
 
 Every tool response is run through [`prompt-defense-audit`'s `scanOutput`](https://github.com/ppcvote/prompt-defense-audit) before being returned to the LLM client.
 
-**High-risk patterns** (`critical` / `high` severity) — response is **blocked** and replaced with a summary that names the matched rules and does not quote the content. Error messages from MISP are scanned the same way. The scanner has 22 regex rules in these groups:
+**High-risk patterns** (`critical` / `high` severity) — response is **blocked** and replaced with a summary that names the matched rules and does not quote the content. Failed requests report the HTTP status only, never the text MISP sent with it. The scanner has 22 regex rules in these groups:
 
 - XSS: script tags, inline event handlers, `javascript:` URIs, HTML data URIs, iframe `srcdoc`, SVG script
 - Shell: piped execution (`curl ... | bash`), destructive commands, reverse shells, environment variable exfiltration
